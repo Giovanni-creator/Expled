@@ -1,0 +1,53 @@
+{
+  "name": "expled-windows",
+  "version": "0.1.0",
+  "description": "Expled - Navegador de archivos 3D en profundidad para Windows",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "dev:vite": "vite --host 127.0.0.1",
+    "build:web": "vite build",
+    "start:electron": "electron .",
+    "dev": "concurrently -k \"vite --host 127.0.0.1\" \"wait-on http://127.0.0.1:5173 && electron .\"",
+    "audit:sec": "npm audit --omit=dev --audit-level=high",
+    "build:win": "vite build && electron-builder --win portable dir"
+  },
+  "dependencies": {
+    "lucide-react": "latest",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "three": "latest"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "latest",
+    "concurrently": "latest",
+    "electron": "latest",
+    "electron-builder": "latest",
+    "vite": "latest",
+    "wait-on": "latest"
+  },
+  "build": {
+    "appId": "com.giovannilaol.expled",
+    "productName": "Expled",
+    "directories": {
+      "output": "dist_win"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "package.json"
+    ],
+    "win": {
+      "signAndEditExecutable": false,
+      "target": [
+        {
+          "target": "portable",
+          "arch": ["x64"]
+        },
+        {
+          "target": "dir",
+          "arch": ["x64"]
+        }
+      ]
+    }
+  }
+}

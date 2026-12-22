@@ -1,0 +1,21 @@
+# macOS
+.DS_Store
+._*
+
+# Swift Package Manager y compilaciones locales
+.build/
+.swiftpm/
+build/
+*.xcodeproj
+*.xcworkspace
+DerivedData/
+
+# Windows (Electron / Vite / Node)
+Windows/node_modules/
+Windows/dist/
+Windows/dist_win/
+*.log
+
+# Variables de entorno y secretos
+.env
+.env.*
