@@ -1,0 +1,115 @@
+name: Build and Release Expled
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag de versión existente o nuevo (ej. v0.1.0)'
+        required: true
+        default: 'v0.1.0'
+        type: string
+
+permissions:
+  contents: write
+
+env:
+  RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+
+jobs:
+  build-macos:
+    name: Compilar macOS (Apple Silicon)
+    runs-on: macos-15
+    steps:
+      - name: Checkout del repositorio
+        uses: actions/checkout@v4
+
+      - name: Compilar y empaquetar Expled.app
+        run: bash scripts/build_app.sh
+
+      - name: Comprimir Expled.app en ZIP
+        run: |
+          VERSION="${RELEASE_TAG#v}"
+          mkdir -p dist-release
+          ditto -c -k --sequesterRsrc --keepParent build/Expled.app "dist-release/Expled-${VERSION}-macOS-arm64.zip"
+          ls -lh dist-release/
+
+      - name: Subir artefacto macOS
+        uses: actions/upload-artifact@v4
+        with:
+          name: expled-macos
+          path: dist-release/*.zip
+          if-no-files-found: error
+
+  build-windows:
+    name: Compilar Windows (x64 portable)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout del repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Instalar dependencias de Windows
+        working-directory: Windows
+        run: npm install
+
+      - name: Compilar aplicación Electron portable
+        working-directory: Windows
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npm run build:win
+
+      - name: Preparar ejecutable para Release
+        shell: pwsh
+        run: |
+          $version = $env:RELEASE_TAG -replace '^v',''
+          New-Item -ItemType Directory -Force -Path dist-release | Out-Null
+          $exe = Get-ChildItem -Path Windows\dist_win -Filter "*.exe" -File | Select-Object -First 1
+          if (-not $exe) {
+            throw "No se encontró ejecutable .exe en Windows\dist_win"
+          }
+          Copy-Item $exe.FullName "dist-release\Expled-$version-Windows-x64-portable.exe"
+          Get-ChildItem dist-release
+
+      - name: Subir artefacto Windows
+        uses: actions/upload-artifact@v4
+        with:
+          name: expled-windows
+          path: dist-release/*.exe
+          if-no-files-found: error
+
+  publish-release:
+    name: Publicar Assets en GitHub Release
+    needs: [build-macos, build-windows]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar artefactos compilados
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generar checksums SHA-256
+        working-directory: release-assets
+        run: |
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Adjuntar Assets al Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" release-assets/* --clobber
+          else
+            gh release create "$RELEASE_TAG" release-assets/* \
+              --title "Expled $RELEASE_TAG" \
+              --generate-notes
+          fi
